@@ -1,0 +1,9 @@
+name: openvla_oft
+backend: mock
+checkpoint_path: null
+num_samples: 1
+horizon: 4
+temperature: 0.6
+action_dim: 4
+mock_noise_std: 0.01
+

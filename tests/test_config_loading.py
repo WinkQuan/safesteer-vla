@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from safesteer.utils.config import apply_overrides, dump_yaml, load_config
+
+
+class ConfigLoadingTest(unittest.TestCase):
+    def test_stage1_config_loads(self) -> None:
+        config = load_config(ROOT / "configs/experiment/stage1_openvla_oft_libero.yaml")
+        self.assertEqual(config["run"]["name"], "stage1_openvla_oft_libero")
+        self.assertEqual(config["env"]["backend"], "mock")
+        self.assertEqual(config["policy"]["name"], "openvla_oft")
+
+    def test_dump_round_trip_with_minimal_yaml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "config.yaml"
+            dump_yaml({"run": {"seed": 3}, "items": ["a", "b"]}, path)
+            loaded = load_config(path)
+        self.assertEqual(loaded["run"]["seed"], 3)
+        self.assertEqual(loaded["items"], ["a", "b"])
+
+    def test_apply_overrides(self) -> None:
+        config = apply_overrides({"rollout": {"num_episodes": 3}}, ["rollout.num_episodes=1"])
+        self.assertEqual(config["rollout"]["num_episodes"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

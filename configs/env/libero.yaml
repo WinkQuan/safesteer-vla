@@ -1,0 +1,10 @@
+name: libero
+backend: mock
+suite: libero_object
+task_ids: ["mock_pick_place"]
+max_steps: 40
+action_dim: 4
+success_distance: 0.05
+workspace_low: [-1.0, -1.0, 0.0]
+workspace_high: [1.0, 1.0, 1.2]
+

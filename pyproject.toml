@@ -1,0 +1,15 @@
+[project]
+name = "safesteer-vla"
+version = "0.1.0"
+description = "Risk-aware action steering scaffold for frozen VLA policies."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+yaml = ["PyYAML>=6"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+

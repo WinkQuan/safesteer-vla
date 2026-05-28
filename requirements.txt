@@ -1,0 +1,5 @@
+# Stage-1 mock mode runs with the Python standard library only.
+# Optional:
+# PyYAML>=6.0
+# pytest>=8.0
+
