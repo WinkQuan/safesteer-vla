@@ -1,0 +1,32 @@
+run:
+  name: stage3_mlp_real_mixed
+  seed: 11
+  output_dir: outputs/critics/stage3_mlp_real_mixed
+
+data:
+  train_path: data/processed/libero_spatial_real_mixed/critic_train.parquet
+  val_path: data/processed/libero_spatial_real_mixed/critic_val.parquet
+
+features:
+  action_dim: 7
+  action_chunk_horizon: 8
+  instruction_hash_dim: 32
+  task_hash_dim: 8
+  max_step: 220
+
+model:
+  hidden_dims: [256, 256]
+  dropout: 0.1
+
+train:
+  device: auto
+  epochs: 30
+  batch_size: 128
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  num_workers: 0
+  pos_weight_max: 20.0
+  loss_weights:
+    success: 1.0
+    risk: 1.0
+    lang_consistency: 0.5

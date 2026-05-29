@@ -26,6 +26,12 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["policy"]["backend"], "openvla_oft")
         self.assertFalse(config["data"]["write_processed"])
 
+    def test_stage3_config_loads(self) -> None:
+        config = load_config(ROOT / "configs/experiment/stage3_train_critic.yaml")
+        self.assertEqual(config["run"]["name"], "stage3_mlp_real_mixed")
+        self.assertEqual(config["model"]["hidden_dims"], [256, 256])
+        self.assertEqual(config["train"]["loss_weights"]["risk"], 1.0)
+
     def test_dump_round_trip_with_minimal_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "config.yaml"

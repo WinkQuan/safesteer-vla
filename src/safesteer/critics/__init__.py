@@ -1,2 +1,1 @@
-"""Critic modules reserved for later SafeSteer stages."""
-
+"""Critic modules for SafeSteer training and inference."""
