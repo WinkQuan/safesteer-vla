@@ -51,13 +51,15 @@ class HeuristicRiskLabeler:
         labels = normalize_risk_labels(env_info.get("risk_labels"))
         action_norm = compute_action_norm(action)
         progress_delta = float(task_progress) - float(previous_progress)
+        progress_available = bool(env_info.get("task_progress_available", True))
 
         if action_norm > self.collision_action_norm_threshold:
             labels["collision_risk"] = True
-        if progress_delta < -self.no_progress_epsilon:
-            labels["target_push_away_risk"] = True
-        if progress_delta <= self.no_progress_epsilon:
-            labels["no_progress_risk"] = True
+        if progress_available:
+            if progress_delta < -self.no_progress_epsilon:
+                labels["target_push_away_risk"] = True
+            if progress_delta <= self.no_progress_epsilon:
+                labels["no_progress_risk"] = True
 
         position = _extract_eef_position(next_observation) or _extract_eef_position(observation)
         if position is not None and self._is_out_of_workspace(position):

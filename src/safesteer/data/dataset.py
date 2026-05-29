@@ -217,4 +217,48 @@ def _ordered_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _json_dumps(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+    return json.dumps(to_json_safe(value), sort_keys=True, separators=(",", ":"), default=str)
+
+
+def to_json_safe(value: Any, *, drop_private: bool = True) -> Any:
+    """Convert rollout payloads to compact JSON-safe Python values."""
+
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, bytes):
+        return {"type": "bytes", "length": len(value)}
+    if _is_numpy_array(value):
+        return _numpy_array_summary(value)
+    if _is_numpy_scalar(value):
+        return value.item()
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            key_str = str(key)
+            if drop_private and key_str.startswith("_"):
+                continue
+            result[key_str] = to_json_safe(item, drop_private=drop_private)
+        return result
+    if isinstance(value, (list, tuple)):
+        return [to_json_safe(item, drop_private=drop_private) for item in value]
+    return str(value)
+
+
+def _is_numpy_array(value: Any) -> bool:
+    return value.__class__.__module__ == "numpy" and value.__class__.__name__ == "ndarray"
+
+
+def _is_numpy_scalar(value: Any) -> bool:
+    return value.__class__.__module__ == "numpy" and hasattr(value, "item")
+
+
+def _numpy_array_summary(value: Any) -> dict[str, Any]:
+    if getattr(value, "ndim", 0) == 0:
+        return value.item()
+    if getattr(value, "size", 0) <= 32:
+        return value.tolist()
+    return {
+        "type": "ndarray",
+        "shape": [int(dim) for dim in value.shape],
+        "dtype": str(value.dtype),
+    }

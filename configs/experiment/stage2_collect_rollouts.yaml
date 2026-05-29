@@ -42,6 +42,7 @@ data:
   raw_dir: data/raw_rollouts
   processed_dir: data/processed
   train_fraction: 0.8
+  write_processed: true
 
 logging:
   level: INFO

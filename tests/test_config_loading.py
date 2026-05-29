@@ -20,6 +20,12 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["env"]["backend"], "mock")
         self.assertEqual(config["policy"]["name"], "openvla_oft")
 
+    def test_real_stage2_config_loads(self) -> None:
+        config = load_config(ROOT / "configs/experiment/stage2_collect_rollouts_libero_openvla.yaml")
+        self.assertEqual(config["env"]["backend"], "libero")
+        self.assertEqual(config["policy"]["backend"], "openvla_oft")
+        self.assertFalse(config["data"]["write_processed"])
+
     def test_dump_round_trip_with_minimal_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "config.yaml"
@@ -35,4 +41,3 @@ class ConfigLoadingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

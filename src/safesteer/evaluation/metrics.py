@@ -19,15 +19,22 @@ def compute_stage1_metrics(episodes: list[RolloutEpisode]) -> dict[str, Any]:
     risk_counts: Counter[str] = Counter()
     unsafe_steps = 0
     latencies = []
+    vla_query_count = 0
+    has_explicit_vla_query_count = False
     for episode in episodes:
         for transition in episode.transitions:
             labels = normalize_risk_labels(transition.get("risk_labels"))
             if any(labels.values()):
                 unsafe_steps += 1
             risk_counts.update(key for key, value in labels.items() if value)
-            latency = transition.get("metadata", {}).get("inference_latency_ms")
+            metadata = transition.get("metadata", {})
+            latency = metadata.get("inference_latency_ms")
             if latency is not None:
                 latencies.append(float(latency))
+            policy_metadata = metadata.get("policy_metadata", {})
+            if "queried_model" in policy_metadata:
+                has_explicit_vla_query_count = True
+                vla_query_count += int(bool(policy_metadata["queried_model"]))
 
     avg_episode_length = total_steps / num_episodes if num_episodes else 0.0
     avg_latency = sum(latencies) / len(latencies) if latencies else 0.0
@@ -47,6 +54,9 @@ def compute_stage1_metrics(episodes: list[RolloutEpisode]) -> dict[str, Any]:
         "recovery_trigger_rate": 0.0,
         "recovery_success_rate": 0.0,
         "avg_recovery_steps": 0.0,
-        "avg_vla_query_count": avg_episode_length,
+        "avg_vla_query_count": (
+            vla_query_count / num_episodes
+            if has_explicit_vla_query_count and num_episodes
+            else avg_episode_length
+        ),
     }
-

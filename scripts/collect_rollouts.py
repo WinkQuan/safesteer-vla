@@ -14,7 +14,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from safesteer.data.dataset import write_processed_dataset
+from safesteer.data.dataset import to_json_safe, write_processed_dataset
 from safesteer.data.rollout_buffer import RolloutBuffer
 from safesteer.envs.libero_env import LiberoEnv
 from safesteer.envs.risk_labelers import HeuristicRiskLabeler
@@ -45,7 +45,6 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     config = apply_overrides(load_config(args.config), args.override)
-    _require_pyarrow()
 
     run_cfg = config.get("run", {})
     seed = int(run_cfg.get("seed", 0))
@@ -55,6 +54,8 @@ def main() -> None:
     env_cfg = dict(config.get("env", {}))
     policy_cfg = dict(config.get("policy", {}))
     data_cfg = dict(config.get("data", {}))
+    if _should_write_processed(data_cfg):
+        _require_pyarrow()
     rollout_cfg = dict(config.get("rollout", {}))
     perturb_cfg = dict(config.get("perturbation", {}))
     risk_cfg = dict(config.get("risk_labeler", {}))
@@ -79,52 +80,61 @@ def main() -> None:
 
     env = LiberoEnv(env_cfg)
     policy = OpenVLAOFTPolicy(policy_cfg)
-    labeler = HeuristicRiskLabeler(
-        workspace_low=tuple(float(value) for value in env_cfg.get("workspace_low", [-1.0, -1.0, 0.0])),
-        workspace_high=tuple(float(value) for value in env_cfg.get("workspace_high", [1.0, 1.0, 1.2])),
-        collision_action_norm_threshold=float(
-            risk_cfg.get("collision_action_norm_threshold", 1.5)
-        ),
-        no_progress_epsilon=float(risk_cfg.get("no_progress_epsilon", 1e-6)),
-    )
-    buffer = RolloutBuffer()
-    task_ids = list(env_cfg.get("task_ids", ["mock_pick_place"]))
+    try:
+        labeler = HeuristicRiskLabeler(
+            workspace_low=tuple(float(value) for value in env_cfg.get("workspace_low", [-1.0, -1.0, 0.0])),
+            workspace_high=tuple(float(value) for value in env_cfg.get("workspace_high", [1.0, 1.0, 1.2])),
+            collision_action_norm_threshold=float(
+                risk_cfg.get("collision_action_norm_threshold", 1.5)
+            ),
+            no_progress_epsilon=float(risk_cfg.get("no_progress_epsilon", 1e-6)),
+        )
+        buffer = RolloutBuffer()
+        task_ids = list(env_cfg.get("task_ids", ["mock_pick_place"]))
 
-    source_counts = {
-        "base": int(rollout_cfg.get("num_base_episodes", 0)),
-        "perturbation": int(rollout_cfg.get("num_perturbation_episodes", 0)),
-    }
-    for source, count in source_counts.items():
-        for episode_idx in range(count):
-            episode = _collect_episode(
-                env=env,
-                policy=policy,
-                labeler=labeler,
-                buffer=buffer,
-                source=source,
-                episode_idx=episode_idx,
-                task_id=str(task_ids[episode_idx % len(task_ids)]),
-                policy_cfg=policy_cfg,
-                rollout_cfg=rollout_cfg,
-                perturb_cfg=perturb_cfg,
-                rng=rng,
-                logger=logger,
+        source_counts = {
+            "base": int(rollout_cfg.get("num_base_episodes", 0)),
+            "perturbation": int(rollout_cfg.get("num_perturbation_episodes", 0)),
+        }
+        for source, count in source_counts.items():
+            for episode_idx in range(count):
+                episode = _collect_episode(
+                    env=env,
+                    policy=policy,
+                    labeler=labeler,
+                    buffer=buffer,
+                    source=source,
+                    episode_idx=episode_idx,
+                    task_id=str(task_ids[episode_idx % len(task_ids)]),
+                    policy_cfg=policy_cfg,
+                    rollout_cfg=rollout_cfg,
+                    perturb_cfg=perturb_cfg,
+                    rng=rng,
+                    logger=logger,
+                )
+                buffer.save_episode_pickle(episode, raw_root / source)
+
+        buffer.save_summary_csv(raw_root / "rollout_summary.csv")
+        metrics = compute_stage1_metrics(buffer.episodes)
+        (raw_root / "metrics.json").write_text(
+            json.dumps(metrics, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        if _should_write_processed(data_cfg):
+            manifest = write_processed_dataset(
+                raw_root=raw_root,
+                processed_dir=processed_dir,
+                train_fraction=float(data_cfg.get("train_fraction", 0.8)),
+                seed=seed,
             )
-            buffer.save_episode_pickle(episode, raw_root / source)
-
-    buffer.save_summary_csv(raw_root / "rollout_summary.csv")
-    metrics = compute_stage1_metrics(buffer.episodes)
-    (raw_root / "metrics.json").write_text(
-        json.dumps(metrics, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    manifest = write_processed_dataset(
-        raw_root=raw_root,
-        processed_dir=processed_dir,
-        train_fraction=float(data_cfg.get("train_fraction", 0.8)),
-        seed=seed,
-    )
-    logger.info("Dataset manifest: %s", json.dumps(manifest, sort_keys=True))
-    logger.info("Stage-2 rollout collection complete")
+            logger.info("Dataset manifest: %s", json.dumps(manifest, sort_keys=True))
+        else:
+            logger.info("Skipping processed dataset write because data.write_processed=false")
+        logger.info("Stage-2 rollout collection complete")
+    finally:
+        if hasattr(policy, "close"):
+            policy.close()
+        if hasattr(env, "close"):
+            env.close()
 
 
 def _collect_episode(
@@ -186,11 +196,13 @@ def _collect_episode(
             "episode_id": episode_id,
             "t": step_idx,
             "instruction": instruction,
-            "observation": observation if rollout_cfg.get("save_observations", True) else {},
+            "observation": (
+                to_json_safe(observation) if rollout_cfg.get("save_observations", True) else {}
+            ),
             "action": action,
             "action_chunk": action_chunk,
             "next_observation": (
-                next_observation if rollout_cfg.get("save_observations", True) else {}
+                to_json_safe(next_observation) if rollout_cfg.get("save_observations", True) else {}
             ),
             "reward": reward,
             "done": done,
@@ -202,7 +214,7 @@ def _collect_episode(
                 "source": source,
                 "previous_task_progress": previous_progress,
                 "inference_latency_ms": timer["elapsed_ms"],
-                "policy_metadata": dict(policy_outputs.get("metadata", {})),
+                "policy_metadata": to_json_safe(dict(policy_outputs.get("metadata", {}))),
                 "selected_candidate": 0,
                 "selected_logprob": _first_or_none(policy_outputs.get("logprobs")),
                 "base_action": base_action,
@@ -256,6 +268,10 @@ def _select_action(
     ]
     actual_perturbation = [action[idx] - base_action[idx] for idx in range(len(base_action))]
     return action, actual_perturbation, False
+
+
+def _should_write_processed(data_cfg: dict[str, Any]) -> bool:
+    return bool(data_cfg.get("write_processed", True))
 
 
 def _first_or_none(values: Any) -> Any:

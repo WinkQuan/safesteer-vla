@@ -12,6 +12,8 @@ if str(SRC) not in sys.path:
 from safesteer.envs.libero_env import LiberoEnv
 from safesteer.policies.openvla_oft_policy import OpenVLAOFTPolicy
 
+from scripts.collect_rollouts import _should_write_processed
+
 
 class PolicyInterfaceTest(unittest.TestCase):
     def test_mock_policy_returns_candidate_chunks(self) -> None:
@@ -41,7 +43,10 @@ class PolicyInterfaceTest(unittest.TestCase):
         self.assertIsInstance(done, bool)
         self.assertIn("risk_labels", info)
 
+    def test_write_processed_flag_defaults_to_true(self) -> None:
+        self.assertTrue(_should_write_processed({}))
+        self.assertFalse(_should_write_processed({"write_processed": False}))
+
 
 if __name__ == "__main__":
     unittest.main()
-

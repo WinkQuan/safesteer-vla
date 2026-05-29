@@ -57,6 +57,20 @@ python scripts/collect_rollouts.py \
 This writes raw rollouts under `data/raw_rollouts/<suite>/` and processed
 critic datasets under `data/processed/`.
 
+For the real LIBERO/OpenVLA-OFT smoke path, run collection in the
+`openvla-oft` environment and build parquet later in the project environment:
+
+```bash
+conda run -n openvla-oft python scripts/collect_rollouts.py \
+  --config configs/experiment/stage2_collect_rollouts_libero_openvla.yaml
+
+conda run -n safesteer-vla python scripts/build_critic_dataset.py \
+  --raw-root data/raw_rollouts/libero_spatial \
+  --processed-dir data/processed/libero_spatial_real_smoke \
+  --train-fraction 0.8 \
+  --seed 11
+```
+
 ## Real Backend Notes
 
 The default config uses `backend: mock` for both the policy and environment so

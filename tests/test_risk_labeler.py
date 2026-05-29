@@ -60,6 +60,19 @@ class RiskLabelerTest(unittest.TestCase):
         self.assertTrue(labels["irreversible_risk"])
         self.assertTrue(labels["risk_label"])
 
+    def test_unavailable_progress_does_not_create_no_progress_risk(self) -> None:
+        labeler = HeuristicRiskLabeler()
+        labels = labeler.label_transition(
+            observation={"robot_state": {"eef_position": [0.0, 0.0, 0.35]}},
+            next_observation={"robot_state": {"eef_position": [0.0, 0.0, 0.35]}},
+            action=[0.0, 0.0, 0.0, 0.0],
+            env_info={"task_progress_available": False},
+            previous_progress=0.0,
+            task_progress=0.0,
+        )
+        self.assertFalse(labels["no_progress_risk"])
+        self.assertFalse(labels["target_push_away_risk"])
+
 
 if __name__ == "__main__":
     unittest.main()

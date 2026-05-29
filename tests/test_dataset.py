@@ -18,6 +18,7 @@ from safesteer.data.dataset import (
     flatten_critic_rows,
     load_raw_episodes,
     split_rows_by_episode,
+    to_json_safe,
     write_parquet,
 )
 
@@ -61,6 +62,26 @@ class DatasetTest(unittest.TestCase):
             episodes = load_raw_episodes(tmpdir)
         self.assertEqual(len(episodes), 1)
         self.assertEqual(episodes[0]["episode_id"], "episode_000001")
+
+    def test_to_json_safe_drops_private_payloads(self) -> None:
+        safe = to_json_safe(
+            {
+                "backend": "libero",
+                "_libero_raw_obs": {"agentview_image": [[1, 2, 3]]},
+                "robot_state": {"eef_position": [0.0, 0.0, 0.35]},
+            }
+        )
+        self.assertNotIn("_libero_raw_obs", safe)
+        self.assertEqual(safe["robot_state"]["eef_position"], [0.0, 0.0, 0.35])
+
+    @unittest.skipIf(importlib.util.find_spec("numpy") is None, "numpy is not installed")
+    def test_to_json_safe_summarizes_large_numpy_arrays(self) -> None:
+        import numpy as np
+
+        safe = to_json_safe({"image": np.zeros((64, 64, 3), dtype=np.uint8)})
+        self.assertEqual(safe["image"]["type"], "ndarray")
+        self.assertEqual(safe["image"]["shape"], [64, 64, 3])
+        self.assertEqual(safe["image"]["dtype"], "uint8")
 
     @unittest.skipIf(importlib.util.find_spec("pyarrow") is None, "pyarrow is not installed")
     def test_write_parquet_when_pyarrow_available(self) -> None:

@@ -2,6 +2,7 @@ from safesteer.data.dataset import (
     flatten_critic_rows,
     load_raw_episodes,
     split_rows_by_episode,
+    to_json_safe,
     write_parquet,
     write_processed_dataset,
 )
@@ -13,6 +14,7 @@ __all__ = [
     "flatten_critic_rows",
     "load_raw_episodes",
     "split_rows_by_episode",
+    "to_json_safe",
     "write_parquet",
     "write_processed_dataset",
 ]
