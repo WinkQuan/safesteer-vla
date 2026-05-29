@@ -1,0 +1,70 @@
+run:
+  name: stage4_safesteer_libero_openvla
+  seed: 11
+  output_dir: outputs/stage4_safesteer_libero_openvla
+  overwrite: true
+
+eval:
+  mode: safesteer
+  num_episodes: 3
+
+env:
+  name: libero
+  backend: libero
+  suite: libero_spatial
+  task_ids: [0]
+  task_order_index: 0
+  max_steps: 220
+  action_dim: 7
+  num_steps_wait: 10
+  env_img_res: 256
+  initial_state_index: 0
+  openvla_oft_root: third_party/openvla-oft
+  workspace_low: [-1.0, -1.0, 0.0]
+  workspace_high: [1.0, 1.0, 1.2]
+
+policy:
+  name: openvla_oft
+  backend: openvla_oft
+  checkpoint_path: third_party/checkpoints/openvla-oft/libero-spatial
+  openvla_oft_root: third_party/openvla-oft
+  suite: libero_spatial
+  model_family: openvla
+  num_samples: 1
+  horizon: 1
+  temperature: 0.0
+  action_dim: 7
+  num_open_loop_steps: 8
+  load_in_8bit: false
+  load_in_4bit: false
+  env_img_res: 256
+  center_crop: true
+
+sampler:
+  num_candidates: 8
+  noise_std: 0.35
+  clip_abs: 2.0
+  random_action_probability: 0.0
+  action_dim: 7
+  policy_num_samples: 1
+  policy_horizon: 1
+  policy_temperature: 0.0
+
+critic:
+  checkpoint_path: outputs/critics/stage3_mlp_real_mixed/checkpoint.pt
+  config_path: outputs/critics/stage3_mlp_real_mixed/config.yaml
+  device: auto
+
+risk_filter:
+  risk_threshold: 0.65
+
+reranker:
+  success_weight: 1.0
+  lang_consistency_weight: 0.5
+  risk_weight: 1.0
+
+data:
+  write_processed: false
+
+logging:
+  level: INFO

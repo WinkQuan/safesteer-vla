@@ -32,6 +32,13 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["model"]["hidden_dims"], [256, 256])
         self.assertEqual(config["train"]["loss_weights"]["risk"], 1.0)
 
+    def test_stage4_config_loads(self) -> None:
+        config = load_config(ROOT / "configs/experiment/stage4_eval_safesteer_libero_openvla.yaml")
+        self.assertEqual(config["run"]["name"], "stage4_safesteer_libero_openvla")
+        self.assertEqual(config["eval"]["mode"], "safesteer")
+        self.assertEqual(config["sampler"]["num_candidates"], 8)
+        self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
+
     def test_dump_round_trip_with_minimal_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "config.yaml"
