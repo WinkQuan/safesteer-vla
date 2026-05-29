@@ -16,7 +16,7 @@ they can be added without changing the baseline evaluation surface.
 
 ## Quick Start
 
-The repository has no required third-party dependency for the mock smoke test.
+Stage-1 mock evaluation has no required third-party dependency.
 
 ```bash
 python scripts/run_stage1_baseline.py \
@@ -41,6 +41,21 @@ Run the basic tests with the Python standard library:
 ```bash
 python -m unittest discover -s tests
 ```
+
+## Stage 2 Rollout Collection
+
+Stage 2 collects Base VLA and random-perturbation rollouts, labels transition
+risk heuristically, and writes critic train/validation datasets in parquet
+format. Install `pyarrow` first:
+
+```bash
+python -m pip install -r requirements.txt
+python scripts/collect_rollouts.py \
+  --config configs/experiment/stage2_collect_rollouts.yaml
+```
+
+This writes raw rollouts under `data/raw_rollouts/<suite>/` and processed
+critic datasets under `data/processed/`.
 
 ## Real Backend Notes
 
@@ -74,4 +89,3 @@ data/                    Future rollout and critic datasets
 checkpoints/             Future model checkpoints
 docs/                    Method and experiment notes
 ```
-

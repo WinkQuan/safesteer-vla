@@ -1,0 +1,47 @@
+run:
+  name: stage2_collect_rollouts
+  seed: 11
+  overwrite: true
+
+env:
+  name: libero
+  backend: mock
+  suite: libero_object
+  task_ids: ["mock_pick_place"]
+  max_steps: 40
+  action_dim: 4
+  success_distance: 0.05
+  workspace_low: [-1.0, -1.0, 0.0]
+  workspace_high: [1.0, 1.0, 1.2]
+
+policy:
+  name: openvla_oft
+  backend: mock
+  checkpoint_path: null
+  num_samples: 1
+  horizon: 4
+  temperature: 0.6
+  action_dim: 4
+  mock_noise_std: 0.01
+
+rollout:
+  num_base_episodes: 4
+  num_perturbation_episodes: 4
+  save_observations: true
+
+perturbation:
+  noise_std: 0.8
+  random_action_probability: 0.25
+  clip_abs: 2.0
+
+risk_labeler:
+  collision_action_norm_threshold: 1.5
+  no_progress_epsilon: 0.000001
+
+data:
+  raw_dir: data/raw_rollouts
+  processed_dir: data/processed
+  train_fraction: 0.8
+
+logging:
+  level: INFO

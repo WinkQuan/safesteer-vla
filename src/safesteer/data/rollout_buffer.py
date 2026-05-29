@@ -101,6 +101,7 @@ class RolloutBuffer:
         path.parent.mkdir(parents=True, exist_ok=True)
         fields = [
             "episode_id",
+            "source",
             "task_id",
             "success",
             "length",
@@ -116,6 +117,7 @@ class RolloutBuffer:
                 writer.writerow(
                     {
                         "episode_id": episode.episode_id,
+                        "source": episode.metadata.get("source", ""),
                         "task_id": episode.task_id,
                         "success": int(episode.success),
                         "length": episode.length,
@@ -125,4 +127,3 @@ class RolloutBuffer:
                         "avg_latency_ms": f"{episode.avg_latency_ms:.3f}",
                     }
                 )
-
