@@ -45,11 +45,19 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     config = apply_overrides(load_config(args.config), args.override)
+    metrics = run_eval_from_config(config)
+    print(json.dumps(metrics, indent=2, sort_keys=True))
+
+
+def run_eval_from_config(config: dict[str, Any]) -> dict[str, Any]:
     run_cfg = dict(config.get("run", {}))
     eval_cfg = dict(config.get("eval", {}))
     env_cfg = dict(config.get("env", {}))
     policy_cfg = dict(config.get("policy", {}))
     risk_cfg = dict(config.get("risk_labeler", {}))
+    mode = str(eval_cfg.get("mode", "safesteer"))
+    if mode not in {"base", "safesteer"}:
+        raise ValueError(f"Unsupported Stage 4 eval mode: {mode}")
 
     seed = int(run_cfg.get("seed", 0))
     set_seed(seed)
@@ -65,12 +73,12 @@ def main() -> None:
 
     logger = setup_logging(output_dir, config.get("logging", {}).get("level", "INFO"))
     dump_yaml(config, output_dir / "config.yaml")
-    logger.info("Starting Stage 4 SafeSteer eval")
+    logger.info("Starting Stage 4 eval: mode=%s", mode)
     logger.info("Output dir: %s", output_dir)
 
     env = LiberoEnv(env_cfg)
     policy = OpenVLAOFTPolicy(policy_cfg)
-    agent = SafeSteerAgent.from_config(config)
+    agent = _build_agent(config, mode)
     labeler = HeuristicRiskLabeler(
         workspace_low=tuple(float(value) for value in env_cfg.get("workspace_low", [-1.0, -1.0, 0.0])),
         workspace_high=tuple(float(value) for value in env_cfg.get("workspace_high", [1.0, 1.0, 1.2])),
@@ -88,6 +96,7 @@ def main() -> None:
             config=config,
             output_dir=output_dir,
             num_episodes=int(eval_cfg.get("num_episodes", 3)),
+            mode=mode,
             logger=logger,
         )
     finally:
@@ -97,26 +106,34 @@ def main() -> None:
             env.close()
 
     _write_summary_csv(summaries, output_dir / "episode_summary.csv")
-    metrics = _compute_metrics(summaries, decisions, mode=str(eval_cfg.get("mode", "safesteer")))
+    metrics = _compute_metrics(summaries, decisions, mode=mode)
     (output_dir / "metrics.json").write_text(
         json.dumps(metrics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    logger.info("Stage 4 SafeSteer eval complete")
-    print(json.dumps(metrics, indent=2, sort_keys=True))
+    logger.info("Stage 4 eval complete")
+    return metrics
+
+
+def _build_agent(config: dict[str, Any], mode: str) -> SafeSteerAgent | None:
+    if mode == "base":
+        return None
+    return SafeSteerAgent.from_config(config)
 
 
 def _run_eval(
     env: LiberoEnv,
     policy: OpenVLAOFTPolicy,
-    agent: SafeSteerAgent,
+    agent: SafeSteerAgent | None,
     labeler: HeuristicRiskLabeler,
     config: dict[str, Any],
     output_dir: Path,
     num_episodes: int,
+    mode: str,
     logger: Any,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     env_cfg = dict(config.get("env", {}))
+    policy_cfg = dict(config.get("policy", {}))
     task_ids = list(env_cfg.get("task_ids", ["0"]))
     summaries: list[dict[str, Any]] = []
     decisions: list[dict[str, Any]] = []
@@ -141,13 +158,23 @@ def _run_eval(
                 step_idx = int(observation.get("step", 0))
                 previous_progress = env.compute_task_progress()
                 with elapsed_ms() as timer:
-                    decision = agent.select_action(
-                        policy=policy,
-                        observation=observation,
-                        instruction=instruction,
-                        task_id=task_id,
-                        t=step_idx,
-                    )
+                    if mode == "base":
+                        decision = _select_base_action(
+                            policy=policy,
+                            observation=observation,
+                            instruction=instruction,
+                            policy_cfg=policy_cfg,
+                        )
+                    else:
+                        if agent is None:
+                            raise RuntimeError("SafeSteer mode requires an agent.")
+                        decision = agent.select_action(
+                            policy=policy,
+                            observation=observation,
+                            instruction=instruction,
+                            task_id=task_id,
+                            t=step_idx,
+                        )
                 next_observation, reward, done, info = env.step(decision["action"])
                 total_reward += float(reward)
                 length += 1
@@ -204,6 +231,73 @@ def _run_eval(
                 total_reward,
             )
     return summaries, decisions
+
+
+def _select_base_action(
+    policy: OpenVLAOFTPolicy,
+    observation: dict[str, Any],
+    instruction: str,
+    policy_cfg: dict[str, Any],
+) -> dict[str, Any]:
+    policy_outputs = policy.sample_actions(
+        observation=observation,
+        instruction=instruction,
+        num_samples=1,
+        horizon=int(policy_cfg.get("horizon", 1)),
+        temperature=float(policy_cfg.get("temperature", 0.0)),
+    )
+    action_chunk = _coerce_action_chunk(policy_outputs.get("actions", [[]])[0])
+    if not action_chunk:
+        raise ValueError("Policy returned an empty base action chunk.")
+    action = list(action_chunk[0])
+    candidate = {
+        "candidate_id": 0,
+        "source": "base",
+        "action": action,
+        "action_chunk": action_chunk,
+        "perturbation": [0.0 for _ in action],
+        "random_action_used": False,
+        "success_prob": 0.0,
+        "risk_prob": 0.0,
+        "lang_consistency_prob": 0.0,
+        "score": 0.0,
+        "passed_risk_filter": True,
+        "eligible_for_selection": True,
+        "selected": True,
+    }
+    metadata = {
+        "base_action": action,
+        "selected_candidate": 0,
+        "selected_action": action,
+        "selected_score": 0.0,
+        "candidates": [candidate],
+        "ranked_candidates": [candidate],
+        "risk_filter": {
+            "candidate_ids": [0],
+            "filtered_candidate_ids": [],
+            "fallback": False,
+            "fallback_reason": None,
+            "risk_threshold": None,
+        },
+        "fallback": False,
+        "fallback_reason": None,
+        "filtered_candidate_count": 0,
+        "policy_metadata": dict(policy_outputs.get("metadata", {})),
+    }
+    return {
+        "action": action,
+        "selected_candidate": candidate,
+        "candidates": [candidate],
+        "metadata": metadata,
+    }
+
+
+def _coerce_action_chunk(value: Any) -> list[list[float]]:
+    if not isinstance(value, (list, tuple)):
+        return []
+    if value and all(isinstance(item, (int, float)) for item in value):
+        return [[float(item) for item in value]]
+    return [[float(item) for item in row] for row in value]
 
 
 def _episode_summary(

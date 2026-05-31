@@ -16,6 +16,7 @@ from safesteer.steering.reranker import Reranker
 from safesteer.steering.risk_filter import RiskFilter
 from safesteer.steering.safesteer_agent import SafeSteerAgent
 from safesteer.utils.config import dump_yaml
+from scripts.eval_safesteer import _build_agent, _select_base_action
 
 
 class SteeringTest(unittest.TestCase):
@@ -165,6 +166,34 @@ class SteeringTest(unittest.TestCase):
         self.assertEqual(result["metadata"]["selected_candidate"], 1)
         self.assertEqual(len(result["metadata"]["candidates"]), 2)
         self.assertEqual(result["metadata"]["policy_metadata"]["queried_model"], True)
+
+    def test_base_mode_does_not_instantiate_critic_agent(self) -> None:
+        config = {
+            "critic": {
+                "checkpoint_path": "/does/not/exist/checkpoint.pt",
+                "config_path": "/does/not/exist/config.yaml",
+            }
+        }
+
+        self.assertIsNone(_build_agent(config, "base"))
+
+    def test_base_mode_decision_metadata_uses_policy_action(self) -> None:
+        policy = _StubPolicy(base_action=[0.3, 0.0, -0.1, 0.2])
+
+        result = _select_base_action(
+            policy=policy,
+            observation={"robot_state": {"eef_position": [0.0, 0.0, 0.35]}},
+            instruction="test",
+            policy_cfg={"horizon": 1, "temperature": 0.0},
+        )
+
+        self.assertEqual(result["action"], [0.3, 0.0, -0.1, 0.2])
+        self.assertEqual(result["metadata"]["base_action"], [0.3, 0.0, -0.1, 0.2])
+        self.assertEqual(result["metadata"]["selected_candidate"], 0)
+        self.assertFalse(result["metadata"]["fallback"])
+        self.assertEqual(result["metadata"]["filtered_candidate_count"], 0)
+        self.assertEqual(result["metadata"]["policy_metadata"]["queried_model"], True)
+        self.assertTrue(result["metadata"]["candidates"][0]["selected"])
 
 
 class _StubPolicy:
