@@ -27,13 +27,18 @@ SUMMARY_FIELDS = (
     "noise_std",
     "risk_threshold",
     "risk_weight",
+    "base_switch_margin",
+    "max_action_delta",
+    "deviation_weight",
     "success_rate",
     "num_episodes",
     "num_transitions",
     "avg_episode_length",
     "fallback_rate",
     "base_selected_rate",
+    "non_base_selected_rate",
     "avg_filtered_candidate_count",
+    "avg_action_delta",
     "avg_predicted_success",
     "avg_predicted_risk",
     "failure_reasons",
@@ -94,6 +99,9 @@ def build_tuning_run_specs(
             "noise_std": None,
             "risk_threshold": None,
             "risk_weight": None,
+            "base_switch_margin": None,
+            "max_action_delta": None,
+            "deviation_weight": None,
         },
         {
             "run_name": "A_default",
@@ -101,6 +109,9 @@ def build_tuning_run_specs(
             "noise_std": 0.35,
             "risk_threshold": 0.65,
             "risk_weight": 1.0,
+            "base_switch_margin": 0.0,
+            "max_action_delta": None,
+            "deviation_weight": 0.0,
         },
         {
             "run_name": "B_low_noise",
@@ -108,6 +119,9 @@ def build_tuning_run_specs(
             "noise_std": 0.15,
             "risk_threshold": 0.65,
             "risk_weight": 1.0,
+            "base_switch_margin": 0.0,
+            "max_action_delta": None,
+            "deviation_weight": 0.0,
         },
         {
             "run_name": "C_strict_filter",
@@ -115,6 +129,9 @@ def build_tuning_run_specs(
             "noise_std": 0.15,
             "risk_threshold": 0.4,
             "risk_weight": 1.0,
+            "base_switch_margin": 0.0,
+            "max_action_delta": None,
+            "deviation_weight": 0.0,
         },
         {
             "run_name": "D_risk_weighted",
@@ -122,6 +139,49 @@ def build_tuning_run_specs(
             "noise_std": 0.15,
             "risk_threshold": 0.4,
             "risk_weight": 2.0,
+            "base_switch_margin": 0.0,
+            "max_action_delta": None,
+            "deviation_weight": 0.0,
+        },
+        {
+            "run_name": "E_conservative_margin",
+            "mode": "safesteer",
+            "noise_std": 0.15,
+            "risk_threshold": 0.65,
+            "risk_weight": 1.0,
+            "base_switch_margin": 0.05,
+            "max_action_delta": None,
+            "deviation_weight": 0.0,
+        },
+        {
+            "run_name": "F_delta_filter_0.20",
+            "mode": "safesteer",
+            "noise_std": 0.15,
+            "risk_threshold": 0.65,
+            "risk_weight": 1.0,
+            "base_switch_margin": 0.05,
+            "max_action_delta": 0.20,
+            "deviation_weight": 0.0,
+        },
+        {
+            "run_name": "G_delta_filter_0.15",
+            "mode": "safesteer",
+            "noise_std": 0.15,
+            "risk_threshold": 0.65,
+            "risk_weight": 1.0,
+            "base_switch_margin": 0.05,
+            "max_action_delta": 0.15,
+            "deviation_weight": 0.0,
+        },
+        {
+            "run_name": "H_deviation_penalty",
+            "mode": "safesteer",
+            "noise_std": 0.15,
+            "risk_threshold": 0.65,
+            "risk_weight": 1.0,
+            "base_switch_margin": 0.05,
+            "max_action_delta": 0.20,
+            "deviation_weight": 1.0,
         },
     ]
     specs = []
@@ -142,7 +202,10 @@ def build_tuning_run_specs(
                 [
                     f"sampler.noise_std={run['noise_std']}",
                     f"risk_filter.risk_threshold={run['risk_threshold']}",
+                    f"risk_filter.max_action_delta={_override_optional(run['max_action_delta'])}",
                     f"reranker.risk_weight={run['risk_weight']}",
+                    f"reranker.base_switch_margin={run['base_switch_margin']}",
+                    f"reranker.deviation_weight={run['deviation_weight']}",
                 ]
             )
         spec = dict(run)
@@ -165,15 +228,20 @@ def summarize_run(
         "noise_std": spec["noise_std"],
         "risk_threshold": spec["risk_threshold"],
         "risk_weight": spec["risk_weight"],
+        "base_switch_margin": spec["base_switch_margin"],
+        "max_action_delta": spec["max_action_delta"],
+        "deviation_weight": spec["deviation_weight"],
         "success_rate": float(metrics.get("success_rate", 0.0)),
         "num_episodes": int(metrics.get("num_episodes", 0)),
         "num_transitions": int(metrics.get("num_transitions", 0)),
         "avg_episode_length": float(metrics.get("avg_episode_length", 0.0)),
         "fallback_rate": float(metrics.get("fallback_rate", 0.0)),
         "base_selected_rate": float(metrics.get("base_selected_rate", 0.0)),
+        "non_base_selected_rate": float(metrics.get("non_base_selected_rate", 0.0)),
         "avg_filtered_candidate_count": float(
             metrics.get("avg_filtered_candidate_count", 0.0)
         ),
+        "avg_action_delta": float(metrics.get("avg_action_delta", 0.0)),
         "avg_predicted_success": float(metrics.get("avg_predicted_success", 0.0)),
         "avg_predicted_risk": float(metrics.get("avg_predicted_risk", 0.0)),
         "failure_reasons": dict(metrics.get("failure_reasons", {})),
@@ -210,8 +278,8 @@ def _format_tuning_summary_markdown(summaries: list[dict[str, Any]]) -> str:
     lines = [
         "# Stage 4 Tuning Gate Summary",
         "",
-        "| Run | Mode | Noise | Threshold | Risk Wt | Success | Fallback | Base Selected | Avg Risk | Failures | Report |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
+        "| Run | Mode | Noise | Threshold | Risk Wt | Margin | Max Delta | Dev Wt | Success | Fallback | Base Selected | Avg Delta | Avg Risk | Failures | Report |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     for row in summaries:
         lines.append(
@@ -223,9 +291,13 @@ def _format_tuning_summary_markdown(summaries: list[dict[str, Any]]) -> str:
                     _fmt_optional(row["noise_std"]),
                     _fmt_optional(row["risk_threshold"]),
                     _fmt_optional(row["risk_weight"]),
+                    _fmt_optional(row["base_switch_margin"]),
+                    _fmt_optional(row["max_action_delta"]),
+                    _fmt_optional(row["deviation_weight"]),
                     _fmt_rate(row["success_rate"]),
                     _fmt_rate(row["fallback_rate"]),
                     _fmt_rate(row["base_selected_rate"]),
+                    f"{float(row['avg_action_delta']):.3f}",
                     f"{float(row['avg_predicted_risk']):.3f}",
                     json.dumps(row["failure_reasons"], sort_keys=True),
                     f"[html]({row['report_path']})",
@@ -241,6 +313,12 @@ def _fmt_optional(value: Any) -> str:
     if value is None:
         return ""
     return f"{float(value):.3f}".rstrip("0").rstrip(".")
+
+
+def _override_optional(value: Any) -> str:
+    if value is None:
+        return "null"
+    return str(value)
 
 
 def _fmt_rate(value: Any) -> str:

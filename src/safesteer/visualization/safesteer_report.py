@@ -87,6 +87,7 @@ def _read_episode_summary(path: Path) -> list[dict[str, Any]]:
             "avg_predicted_success",
             "avg_predicted_risk",
             "avg_predicted_lang_consistency",
+            "avg_action_delta",
         ):
             if key in row:
                 row[key] = _safe_float(row[key])

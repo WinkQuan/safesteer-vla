@@ -261,6 +261,7 @@ def _select_base_action(
         "risk_prob": 0.0,
         "lang_consistency_prob": 0.0,
         "score": 0.0,
+        "action_delta": 0.0,
         "passed_risk_filter": True,
         "eligible_for_selection": True,
         "selected": True,
@@ -278,10 +279,20 @@ def _select_base_action(
             "fallback": False,
             "fallback_reason": None,
             "risk_threshold": None,
+            "max_action_delta": None,
+            "risk_filtered_candidate_ids": [],
+            "action_delta_filtered_candidate_ids": [],
         },
         "fallback": False,
         "fallback_reason": None,
         "filtered_candidate_count": 0,
+        "base_score": 0.0,
+        "best_non_base_score": None,
+        "base_switch_margin": 0.0,
+        "base_switch_blocked": False,
+        "unconstrained_selected_candidate": 0,
+        "deviation_weight": 0.0,
+        "max_action_delta": None,
         "policy_metadata": dict(policy_outputs.get("metadata", {})),
     }
     return {
@@ -334,6 +345,9 @@ def _episode_summary(
         "avg_predicted_lang_consistency": _mean(
             [candidate.get("lang_consistency_prob", 0.0) for candidate in selected_candidates]
         ),
+        "avg_action_delta": _mean(
+            [candidate.get("action_delta", 0.0) for candidate in selected_candidates]
+        ),
     }
 
 
@@ -358,6 +372,7 @@ def _write_summary_csv(rows: list[dict[str, Any]], path: Path) -> None:
         "avg_predicted_success",
         "avg_predicted_risk",
         "avg_predicted_lang_consistency",
+        "avg_action_delta",
     ]
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
@@ -385,6 +400,13 @@ def _compute_metrics(
     selected_candidates = [
         _selected_candidate(decision["decision"].get("candidates", [])) for decision in decisions
     ]
+    base_selected_rate = (
+        sum(1 for decision in decisions if int(decision["decision"]["selected_candidate"]) == 0)
+        / total_steps
+        if total_steps
+        else 0.0
+    )
+    first_metadata = decisions[0]["decision"] if decisions else {}
     return {
         "mode": mode,
         "num_episodes": num_episodes,
@@ -401,12 +423,8 @@ def _compute_metrics(
         "avg_filtered_candidate_count": _mean(
             [decision["decision"]["filtered_candidate_count"] for decision in decisions]
         ),
-        "base_selected_rate": (
-            sum(1 for decision in decisions if int(decision["decision"]["selected_candidate"]) == 0)
-            / total_steps
-            if total_steps
-            else 0.0
-        ),
+        "base_selected_rate": base_selected_rate,
+        "non_base_selected_rate": 1.0 - base_selected_rate if total_steps else 0.0,
         "selected_candidate_histogram": dict(sorted(selected_histogram.items())),
         "avg_decision_latency_ms": _mean(
             [decision["decision_latency_ms"] for decision in decisions]
@@ -420,6 +438,12 @@ def _compute_metrics(
         "avg_predicted_lang_consistency": _mean(
             [candidate.get("lang_consistency_prob", 0.0) for candidate in selected_candidates]
         ),
+        "avg_action_delta": _mean(
+            [candidate.get("action_delta", 0.0) for candidate in selected_candidates]
+        ),
+        "base_switch_margin": first_metadata.get("base_switch_margin"),
+        "max_action_delta": first_metadata.get("max_action_delta"),
+        "deviation_weight": first_metadata.get("deviation_weight"),
     }
 
 

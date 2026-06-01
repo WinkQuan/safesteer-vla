@@ -38,6 +38,26 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["eval"]["mode"], "safesteer")
         self.assertEqual(config["sampler"]["num_candidates"], 8)
         self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
+        self.assertIsNone(config["risk_filter"]["max_action_delta"])
+        self.assertEqual(config["reranker"]["base_switch_margin"], 0.0)
+        self.assertEqual(config["reranker"]["deviation_weight"], 0.0)
+
+    def test_stage4_conservative_config_loads(self) -> None:
+        config = load_config(
+            ROOT / "configs/experiment/stage4_eval_safesteer_conservative_libero_openvla.yaml"
+        )
+        self.assertEqual(
+            config["run"]["name"],
+            "stage4_safesteer_conservative_libero_openvla",
+        )
+        self.assertEqual(config["eval"]["mode"], "safesteer")
+        self.assertEqual(config["eval"]["num_episodes"], 10)
+        self.assertEqual(config["sampler"]["noise_std"], 0.15)
+        self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
+        self.assertIsNone(config["risk_filter"]["max_action_delta"])
+        self.assertEqual(config["reranker"]["risk_weight"], 1.0)
+        self.assertEqual(config["reranker"]["base_switch_margin"], 0.05)
+        self.assertEqual(config["reranker"]["deviation_weight"], 0.0)
 
     def test_dump_round_trip_with_minimal_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

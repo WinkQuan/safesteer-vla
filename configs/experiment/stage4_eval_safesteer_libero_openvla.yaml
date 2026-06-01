@@ -57,11 +57,14 @@ critic:
 
 risk_filter:
   risk_threshold: 0.65
+  max_action_delta: null
 
 reranker:
   success_weight: 1.0
   lang_consistency_weight: 0.5
   risk_weight: 1.0
+  deviation_weight: 0.0
+  base_switch_margin: 0.0
 
 data:
   write_processed: false

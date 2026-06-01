@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from safesteer.steering.action_sampler import ActionSampler
@@ -44,12 +45,16 @@ class SafeSteerAgent:
         t: int,
     ) -> dict[str, Any]:
         sample_result = self.action_sampler.sample(policy, observation, instruction)
+        candidates = _annotate_action_delta(
+            candidates=sample_result["candidates"],
+            base_action=sample_result["base_action"],
+        )
         scored_candidates = self.critic_scorer.score_candidates(
             observation=observation,
             instruction=instruction,
             task_id=task_id,
             t=t,
-            candidates=sample_result["candidates"],
+            candidates=candidates,
         )
         for candidate in scored_candidates:
             candidate["score"] = self.reranker.score(candidate)
@@ -83,6 +88,15 @@ class SafeSteerAgent:
             "fallback": fallback,
             "fallback_reason": filter_result["fallback_reason"],
             "filtered_candidate_count": len(filter_result["filtered_candidate_ids"]),
+            "base_score": rank_result["base_score"],
+            "best_non_base_score": rank_result["best_non_base_score"],
+            "base_switch_margin": rank_result["base_switch_margin"],
+            "base_switch_blocked": rank_result["base_switch_blocked"],
+            "unconstrained_selected_candidate": rank_result[
+                "unconstrained_selected_candidate"
+            ],
+            "deviation_weight": float(self.reranker.config.deviation_weight),
+            "max_action_delta": filter_result["max_action_delta"],
             "policy_metadata": dict(policy_outputs.get("metadata", {})),
         }
         return {
@@ -91,3 +105,26 @@ class SafeSteerAgent:
             "candidates": candidates,
             "metadata": metadata,
         }
+
+
+def _annotate_action_delta(
+    candidates: list[dict[str, Any]],
+    base_action: list[float],
+) -> list[dict[str, Any]]:
+    annotated = []
+    for candidate in candidates:
+        item = dict(candidate)
+        item["action_delta"] = _action_delta(item.get("action", []), base_action)
+        annotated.append(item)
+    return annotated
+
+
+def _action_delta(action: Any, base_action: list[float]) -> float:
+    if not isinstance(action, (list, tuple)):
+        return 0.0
+    width = min(len(action), len(base_action))
+    total = 0.0
+    for idx in range(width):
+        diff = float(action[idx]) - float(base_action[idx])
+        total += diff * diff
+    return math.sqrt(total)

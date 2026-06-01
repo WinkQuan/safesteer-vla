@@ -63,6 +63,21 @@ class SteeringTest(unittest.TestCase):
         self.assertTrue(result["fallback"])
         self.assertEqual(result["fallback_reason"], "all_candidates_above_risk_threshold")
 
+    def test_risk_filter_max_action_delta_filters_non_base_only(self) -> None:
+        result = RiskFilter(
+            {"risk_threshold": 0.65, "max_action_delta": 0.2}
+        ).filter(
+            [
+                {"candidate_id": 0, "risk_prob": 0.2, "action_delta": 0.0},
+                {"candidate_id": 1, "risk_prob": 0.1, "action_delta": 0.3},
+            ]
+        )
+
+        self.assertEqual(result["candidate_ids"], [0])
+        self.assertEqual(result["filtered_candidate_ids"], [1])
+        self.assertEqual(result["action_delta_filtered_candidate_ids"], [1])
+        self.assertFalse(result["fallback"])
+
     def test_reranker_uses_configured_formula(self) -> None:
         result = Reranker().rank(
             [
@@ -83,6 +98,52 @@ class SteeringTest(unittest.TestCase):
 
         self.assertEqual(result["selected"]["candidate_id"], 1)
         self.assertAlmostEqual(result["selected"]["score"], 0.85)
+
+    def test_reranker_applies_deviation_penalty(self) -> None:
+        result = Reranker({"deviation_weight": 1.0}).rank(
+            [
+                {
+                    "candidate_id": 0,
+                    "success_prob": 0.7,
+                    "risk_prob": 0.0,
+                    "lang_consistency_prob": 0.0,
+                    "action_delta": 0.0,
+                },
+                {
+                    "candidate_id": 1,
+                    "success_prob": 0.8,
+                    "risk_prob": 0.0,
+                    "lang_consistency_prob": 0.0,
+                    "action_delta": 0.2,
+                },
+            ]
+        )
+
+        self.assertEqual(result["selected"]["candidate_id"], 0)
+
+    def test_reranker_base_switch_margin_keeps_base_for_small_gain(self) -> None:
+        result = Reranker({"base_switch_margin": 0.05}).rank(
+            [
+                {
+                    "candidate_id": 0,
+                    "success_prob": 1.0,
+                    "risk_prob": 0.0,
+                    "lang_consistency_prob": 0.0,
+                },
+                {
+                    "candidate_id": 1,
+                    "success_prob": 1.03,
+                    "risk_prob": 0.0,
+                    "lang_consistency_prob": 0.0,
+                },
+            ]
+        )
+
+        self.assertEqual(result["selected"]["candidate_id"], 0)
+        self.assertTrue(result["base_switch_blocked"])
+        self.assertEqual(result["unconstrained_selected_candidate"], 1)
+        self.assertAlmostEqual(result["base_score"], 1.0)
+        self.assertAlmostEqual(result["best_non_base_score"], 1.03)
 
     def test_critic_scorer_loads_tiny_checkpoint(self) -> None:
         torch = _require_torch()
@@ -166,6 +227,11 @@ class SteeringTest(unittest.TestCase):
         self.assertEqual(result["metadata"]["selected_candidate"], 1)
         self.assertEqual(len(result["metadata"]["candidates"]), 2)
         self.assertEqual(result["metadata"]["policy_metadata"]["queried_model"], True)
+        self.assertIn("action_delta", result["metadata"]["candidates"][0])
+        self.assertIn("base_score", result["metadata"])
+        self.assertIn("best_non_base_score", result["metadata"])
+        self.assertIn("base_switch_blocked", result["metadata"])
+        self.assertIn("max_action_delta", result["metadata"])
 
     def test_base_mode_does_not_instantiate_critic_agent(self) -> None:
         config = {
@@ -194,6 +260,9 @@ class SteeringTest(unittest.TestCase):
         self.assertEqual(result["metadata"]["filtered_candidate_count"], 0)
         self.assertEqual(result["metadata"]["policy_metadata"]["queried_model"], True)
         self.assertTrue(result["metadata"]["candidates"][0]["selected"])
+        self.assertEqual(result["metadata"]["candidates"][0]["action_delta"], 0.0)
+        self.assertEqual(result["metadata"]["base_switch_margin"], 0.0)
+        self.assertFalse(result["metadata"]["base_switch_blocked"])
 
 
 class _StubPolicy:

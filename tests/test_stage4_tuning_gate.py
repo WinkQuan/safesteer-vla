@@ -30,7 +30,17 @@ class Stage4TuningGateTest(unittest.TestCase):
 
         self.assertEqual(
             [spec["run_name"] for spec in specs],
-            ["base", "A_default", "B_low_noise", "C_strict_filter", "D_risk_weighted"],
+            [
+                "base",
+                "A_default",
+                "B_low_noise",
+                "C_strict_filter",
+                "D_risk_weighted",
+                "E_conservative_margin",
+                "F_delta_filter_0.20",
+                "G_delta_filter_0.15",
+                "H_deviation_penalty",
+            ],
         )
         self.assertEqual(specs[0]["mode"], "base")
         self.assertIn("eval.mode=base", specs[0]["overrides"])
@@ -39,6 +49,14 @@ class Stage4TuningGateTest(unittest.TestCase):
         self.assertEqual(specs[2]["noise_std"], 0.15)
         self.assertEqual(specs[3]["risk_threshold"], 0.4)
         self.assertEqual(specs[4]["risk_weight"], 2.0)
+        self.assertEqual(specs[5]["base_switch_margin"], 0.05)
+        self.assertIsNone(specs[5]["max_action_delta"])
+        self.assertEqual(specs[6]["max_action_delta"], 0.20)
+        self.assertEqual(specs[7]["max_action_delta"], 0.15)
+        self.assertEqual(specs[8]["deviation_weight"], 1.0)
+        self.assertIn("reranker.base_switch_margin=0.05", specs[5]["overrides"])
+        self.assertIn("risk_filter.max_action_delta=0.2", specs[6]["overrides"])
+        self.assertIn("reranker.deviation_weight=1.0", specs[8]["overrides"])
         for spec in specs:
             self.assertIn("eval.num_episodes=10", spec["overrides"])
             self.assertIn("env.suite=libero_spatial", spec["overrides"])
@@ -64,6 +82,9 @@ class Stage4TuningGateTest(unittest.TestCase):
         self.assertEqual(summary["mode"], "safesteer")
         self.assertEqual(summary["success_rate"], 0.4)
         self.assertEqual(summary["num_episodes"], 10)
+        self.assertEqual(summary["base_switch_margin"], 0.0)
+        self.assertEqual(summary["deviation_weight"], 0.0)
+        self.assertAlmostEqual(summary["avg_action_delta"], 0.12)
         self.assertEqual(summary_json[0]["report_path"], str(report_path))
         self.assertIn("Stage 4 Tuning Gate Summary", summary_md)
         self.assertIn("A_default", summary_md)
@@ -78,7 +99,9 @@ def _write_metrics(path: Path) -> None:
         "avg_episode_length": 100.0,
         "fallback_rate": 0.1,
         "base_selected_rate": 0.6,
+        "non_base_selected_rate": 0.4,
         "avg_filtered_candidate_count": 2.0,
+        "avg_action_delta": 0.12,
         "avg_predicted_success": 0.8,
         "avg_predicted_risk": 0.2,
         "failure_reasons": {"timeout": 6},
