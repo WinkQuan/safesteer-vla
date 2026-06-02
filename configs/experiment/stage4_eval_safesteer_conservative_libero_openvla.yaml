@@ -58,6 +58,7 @@ critic:
 risk_filter:
   risk_threshold: 0.65
   max_action_delta: null
+  keep_base_candidate: true
 
 reranker:
   success_weight: 1.0

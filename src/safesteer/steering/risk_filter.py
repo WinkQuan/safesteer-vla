@@ -8,6 +8,7 @@ from typing import Any
 class RiskFilterConfig:
     risk_threshold: float = 0.65
     max_action_delta: float | None = None
+    keep_base_candidate: bool = False
 
 
 class RiskFilter:
@@ -17,8 +18,12 @@ class RiskFilter:
         self.config = _coerce_config(config)
 
     def filter(self, candidates: list[dict[str, Any]]) -> dict[str, Any]:
+        if not candidates:
+            raise ValueError("Cannot filter an empty candidate set.")
+
         threshold = float(self.config.risk_threshold)
         max_action_delta = self.config.max_action_delta
+        keep_base_candidate = bool(self.config.keep_base_candidate)
         delta_filtered_ids = [
             int(candidate["candidate_id"])
             for candidate in candidates
@@ -32,8 +37,11 @@ class RiskFilter:
         safe = [
             candidate
             for candidate in candidates
-            if float(candidate.get("risk_prob", 1.0)) < threshold
-            and _passes_action_delta(candidate, max_action_delta)
+            if _is_kept_base_candidate(candidate, keep_base_candidate)
+            or (
+                float(candidate.get("risk_prob", 1.0)) < threshold
+                and _passes_action_delta(candidate, max_action_delta)
+            )
         ]
         if safe:
             safe_ids = {int(item["candidate_id"]) for item in safe}
@@ -48,12 +56,11 @@ class RiskFilter:
                 "fallback_reason": None,
                 "risk_threshold": threshold,
                 "max_action_delta": max_action_delta,
+                "keep_base_candidate": keep_base_candidate,
                 "risk_filtered_candidate_ids": risk_filtered_ids,
                 "action_delta_filtered_candidate_ids": delta_filtered_ids,
             }
 
-        if not candidates:
-            raise ValueError("Cannot filter an empty candidate set.")
         fallback_pool = [
             candidate
             for candidate in candidates
@@ -76,6 +83,7 @@ class RiskFilter:
             "fallback_reason": fallback_reason,
             "risk_threshold": threshold,
             "max_action_delta": max_action_delta,
+            "keep_base_candidate": keep_base_candidate,
             "risk_filtered_candidate_ids": risk_filtered_ids,
             "action_delta_filtered_candidate_ids": delta_filtered_ids,
         }
@@ -93,6 +101,7 @@ def _coerce_config(config: dict[str, Any] | RiskFilterConfig | None) -> RiskFilt
     return RiskFilterConfig(
         risk_threshold=float(config.get("risk_threshold", 0.65)),
         max_action_delta=max_action_delta,
+        keep_base_candidate=bool(config.get("keep_base_candidate", False)),
     )
 
 
@@ -102,3 +111,7 @@ def _passes_action_delta(candidate: dict[str, Any], max_action_delta: float | No
     if int(candidate["candidate_id"]) == 0:
         return True
     return float(candidate.get("action_delta", 0.0)) <= float(max_action_delta)
+
+
+def _is_kept_base_candidate(candidate: dict[str, Any], keep_base_candidate: bool) -> bool:
+    return keep_base_candidate and int(candidate["candidate_id"]) == 0

@@ -39,6 +39,7 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["sampler"]["num_candidates"], 8)
         self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
         self.assertIsNone(config["risk_filter"]["max_action_delta"])
+        self.assertFalse(config["risk_filter"]["keep_base_candidate"])
         self.assertEqual(config["reranker"]["base_switch_margin"], 0.0)
         self.assertEqual(config["reranker"]["deviation_weight"], 0.0)
 
@@ -55,6 +56,7 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["sampler"]["noise_std"], 0.15)
         self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
         self.assertIsNone(config["risk_filter"]["max_action_delta"])
+        self.assertTrue(config["risk_filter"]["keep_base_candidate"])
         self.assertEqual(config["reranker"]["risk_weight"], 1.0)
         self.assertEqual(config["reranker"]["base_switch_margin"], 0.05)
         self.assertEqual(config["reranker"]["deviation_weight"], 0.0)

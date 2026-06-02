@@ -63,6 +63,22 @@ class SteeringTest(unittest.TestCase):
         self.assertTrue(result["fallback"])
         self.assertEqual(result["fallback_reason"], "all_candidates_above_risk_threshold")
 
+    def test_risk_filter_can_keep_high_risk_base_candidate(self) -> None:
+        result = RiskFilter(
+            {"risk_threshold": 0.65, "keep_base_candidate": True}
+        ).filter(
+            [
+                {"candidate_id": 0, "risk_prob": 0.9, "action_delta": 0.0},
+                {"candidate_id": 1, "risk_prob": 0.7, "action_delta": 0.1},
+            ]
+        )
+
+        self.assertEqual(result["candidate_ids"], [0])
+        self.assertEqual(result["filtered_candidate_ids"], [1])
+        self.assertEqual(result["risk_filtered_candidate_ids"], [0, 1])
+        self.assertFalse(result["fallback"])
+        self.assertTrue(result["keep_base_candidate"])
+
     def test_risk_filter_max_action_delta_filters_non_base_only(self) -> None:
         result = RiskFilter(
             {"risk_threshold": 0.65, "max_action_delta": 0.2}
@@ -75,6 +91,26 @@ class SteeringTest(unittest.TestCase):
 
         self.assertEqual(result["candidate_ids"], [0])
         self.assertEqual(result["filtered_candidate_ids"], [1])
+        self.assertEqual(result["action_delta_filtered_candidate_ids"], [1])
+        self.assertFalse(result["fallback"])
+
+    def test_risk_filter_keeps_base_despite_action_delta_filter(self) -> None:
+        result = RiskFilter(
+            {
+                "risk_threshold": 0.65,
+                "max_action_delta": 0.2,
+                "keep_base_candidate": True,
+            }
+        ).filter(
+            [
+                {"candidate_id": 0, "risk_prob": 0.9, "action_delta": 0.0},
+                {"candidate_id": 1, "risk_prob": 0.1, "action_delta": 0.3},
+            ]
+        )
+
+        self.assertEqual(result["candidate_ids"], [0])
+        self.assertEqual(result["filtered_candidate_ids"], [1])
+        self.assertEqual(result["risk_filtered_candidate_ids"], [0])
         self.assertEqual(result["action_delta_filtered_candidate_ids"], [1])
         self.assertFalse(result["fallback"])
 
