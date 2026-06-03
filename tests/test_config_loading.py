@@ -55,11 +55,11 @@ class ConfigLoadingTest(unittest.TestCase):
         self.assertEqual(config["eval"]["num_episodes"], 10)
         self.assertEqual(config["sampler"]["noise_std"], 0.15)
         self.assertEqual(config["risk_filter"]["risk_threshold"], 0.65)
-        self.assertIsNone(config["risk_filter"]["max_action_delta"])
+        self.assertEqual(config["risk_filter"]["max_action_delta"], 0.15)
         self.assertTrue(config["risk_filter"]["keep_base_candidate"])
         self.assertEqual(config["reranker"]["risk_weight"], 1.0)
         self.assertEqual(config["reranker"]["base_switch_margin"], 0.05)
-        self.assertEqual(config["reranker"]["deviation_weight"], 0.0)
+        self.assertEqual(config["reranker"]["deviation_weight"], 1.0)
 
     def test_dump_round_trip_with_minimal_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
